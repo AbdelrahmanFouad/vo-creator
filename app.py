@@ -36,11 +36,42 @@ html, body, [data-testid="stAppViewContainer"] {
     background: linear-gradient(135deg, rgba(6, 182, 212, 0.12) 0%, rgba(15, 23, 42, 0.9) 100%);
     border: 1px solid rgba(6, 182, 212, 0.25);
     border-radius: 16px;
-    padding: 22px 28px;
+    padding: 20px 28px;
     margin-bottom: 24px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.header-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.channel-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid rgba(6, 182, 212, 0.7);
+    box-shadow: 0 0 16px rgba(6, 182, 212, 0.25);
+    flex-shrink: 0;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.digisay-logo {
+    height: 36px;
+    width: auto;
+    object-fit: contain;
+    opacity: 0.95;
 }
 
 .studio-title {
@@ -376,20 +407,43 @@ with st.sidebar:
     st.caption("• Mastering: **EBU R128 (-16 LUFS / TP -1.5 dB)**")
 
 # Header
-st.markdown("""
+def _logo_data_uri(filename, mime="image/png"):
+    path = os.path.join(BASE_DIR, "assets", filename)
+    if not os.path.exists(path):
+        return ""
+    with open(path, "rb") as f:
+        return f"data:{mime};base64,{base64.b64encode(f.read()).decode('ascii')}"
+
+channel_logo_uri = _logo_data_uri("channel_logo.jpg", "image/jpeg")
+digisay_logo_uri = _logo_data_uri("digisay_logo.png", "image/png")
+
+channel_logo_html = (
+    f'<img src="{channel_logo_uri}" alt="لغز وحقيقة" class="channel-avatar" />'
+    if channel_logo_uri else ""
+)
+digisay_logo_html = (
+    f'<img src="{digisay_logo_uri}" alt="DigiSay" class="digisay-logo" />'
+    if digisay_logo_uri else ""
+)
+
+st.markdown(f"""
 <div class="studio-header">
-    <div>
-        <div class="studio-title">
-            <span>🎙️ AI Voiceover Studio</span>
-        </div>
-        <div class="studio-subtitle">
-            Automated Egyptian Storyteller Voiceover Engine for <b>لغز وحقيقة</b>
+    <div class="header-brand">
+        {channel_logo_html}
+        <div>
+            <div class="studio-title">
+                <span>🎙️ AI Voiceover Studio</span>
+            </div>
+            <div class="studio-subtitle">
+                Automated Egyptian Storyteller Voiceover Engine for <b>لغز وحقيقة</b>
+            </div>
         </div>
     </div>
-    <div>
+    <div class="header-right">
         <a href="https://www.youtube.com/@%D9%84%D8%BA%D8%B2%D9%88%D8%AD%D9%82%D9%8A%D9%82%D9%87" target="_blank" class="channel-link">
             YouTube Channel ↗
         </a>
+        {digisay_logo_html}
     </div>
 </div>
 """, unsafe_allow_html=True)
