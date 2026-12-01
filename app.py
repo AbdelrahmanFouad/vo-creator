@@ -121,8 +121,9 @@ div[data-testid="stTextArea"] textarea:focus {
     box-shadow: 0 0 0 1px #06B6D4 !important;
 }
 
-/* Input title */
-div[data-testid="stTextInput"] input {
+/* Input title & number input */
+div[data-testid="stTextInput"] input,
+div[data-testid="stNumberInput"] input {
     background-color: #0B111D !important;
     border: 1px solid rgba(255, 255, 255, 0.12) !important;
     color: #F8FAFC !important;
@@ -300,11 +301,14 @@ def generate_single_segment(text_content, out_file, idx, total, api_keys, voice_
 
     return None, "All API keys failed or hit quota limits."
 
-# Dual-Pass Linear EBU R128 Mastering
-def clean_simple_master(input_wav, out_wav, out_mp3):
+# Dual-Pass Linear EBU R128 Mastering (with optional 1.0x-2.0x pitch-preserving speedup)
+def clean_simple_master(input_wav, out_wav, out_mp3, speed=1.0):
+    speed = max(1.0, min(2.0, float(speed)))
+    tempo_prefix = f"atempo={speed:.4f}," if speed > 1.0001 else ""
+
     cmd_meas = [
         "ffmpeg", "-i", input_wav,
-        "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+        "-af", f"{tempo_prefix}loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
         "-f", "null", "-"
     ]
     meas = subprocess.run(cmd_meas, stderr=subprocess.PIPE)
@@ -316,7 +320,7 @@ def clean_simple_master(input_wav, out_wav, out_mp3):
     stats = json.loads(stderr_text[start:end])
 
     clean_loud_filter = (
-        f"loudnorm=I=-16:TP=-1.5:LRA=11:"
+        f"{tempo_prefix}loudnorm=I=-16:TP=-1.5:LRA=11:"
         f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:measured_LRA={stats['input_lra']}:"
         f"measured_thresh={stats['input_thresh']}:offset={stats['target_offset']}:linear=true"
     )
@@ -391,7 +395,20 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # 1. Inputs
-ep_title = st.text_input("Episode Title:", value="", placeholder="e.g. The Mysterious Case of...")
+col_title, col_speed = st.columns([3, 1])
+with col_title:
+    ep_title = st.text_input("Episode Title:", value="", placeholder="e.g. The Mysterious Case of...")
+with col_speed:
+    speed_input = st.number_input(
+        "Output Speed (1.0x – 2.0x):",
+        min_value=1.0,
+        max_value=2.0,
+        value=1.0,
+        step=0.05,
+        format="%.2f",
+        help="Type a playback speed between 1.00 and 2.00 (pitch-preserving)."
+    )
+speed_factor = max(1.0, min(2.0, float(speed_input)))
 
 script_text = st.text_area(
     "Script (Paste your Arabic text here):",
@@ -402,7 +419,7 @@ script_text = st.text_area(
 # 2. Live Stat Counters
 words = script_text.split() if script_text else []
 word_count = len(words)
-est_minutes = word_count / 125.0
+est_minutes = (word_count / 125.0) / speed_factor
 est_min_floor = int(est_minutes)
 est_sec = int((est_minutes - est_min_floor) * 60)
 detected_segments = auto_segment_text(script_text, target_words=105) if script_text.strip() else []
@@ -497,14 +514,15 @@ if generate_clicked:
                     progress_bar.progress((total_segs + 1) / (total_segs + 2))
 
                     # Step 4: Mastering
-                    st.write("🎚️ Applying dual-pass linear EBU R128 mastering (-16.0 LUFS / TP -1.5 dBTP)...")
+                    speed_label = f" + {speed_factor:.2f}x speedup" if speed_factor > 1.0001 else ""
+                    st.write(f"🎚️ Applying dual-pass linear EBU R128 mastering (-16.0 LUFS / TP -1.5 dBTP){speed_label}...")
                     if shutil.which("ffmpeg"):
-                        stats = clean_simple_master(raw_wav, master_wav, master_mp3)
+                        stats = clean_simple_master(raw_wav, master_wav, master_mp3, speed=speed_factor)
                         st.write("✨ Encoding Studio MP3 (320 kbps)...")
                     else:
                         shutil.copyfile(raw_wav, master_wav)
                         master_mp3 = None
-                        st.warning("FFmpeg not detected. Raw WAV audio exported.")
+                        st.warning("FFmpeg not detected. Raw WAV audio exported without speed adjustment.")
 
                     progress_bar.progress(1.0)
                     status_tracker.update(label="🎉 Production Complete!", state="complete", expanded=False)
